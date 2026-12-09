@@ -1,0 +1,78 @@
+# "yam_sharpa": one combined environment for the YAM arm (i2rt), the Sharpa Wave hand
+# (system SDK in /opt/sharpa-wave-sdk) and the point-to-pose perception stack.
+#
+#   ./setup_env.sh          # = uv sync + link the Sharpa SDK into the venv
+#   source .venv/bin/activate
+#
+# Each sub-repo still keeps its own env (i2rt/.venv, sharpa-wave-sdk/.venv).
+[project]
+name = "yam_sharpa"
+version = "0.1.0"
+requires-python = "==3.11.*"   # point-to-pose / gtsam / sharpa .so all support 3.11
+dependencies = [
+    # --- YAM arm ---
+    "i2rt",
+    "i2rt-ecat; sys_platform == 'linux'",
+
+    # --- point-to-pose core (pins from point-to-pose/requirements.txt) ---
+    "numpy==2.2.6",              # i2rt pins 2.2.6; point-to-pose needs >=2,<2.3
+    "scipy==1.15.2",
+    "opencv-python==4.11.0.86",
+    "omegaconf==2.3.0",
+    # RTX 5090 (sm_120) needs a CUDA 12.8 build; point-to-pose's torch 2.4/cu121 cannot run on it.
+    "torch==2.7.1",
+    "torchvision==0.22.1",
+    "open3d==0.19.0",
+    "trimesh==4.6.9",
+    "scikit-image==0.25.2",
+    "numba==0.61.2",
+    "matplotlib==3.10.0",
+    "gtsam==4.3a0",
+
+    # --- cameras ---
+    "pyrealsense2==2.55.1.6486",
+
+    # --- visualization ---
+    "rerun-sdk==0.36.0",
+    "viser==1.0.8",
+    "plotly==6.0.1",
+    "imageio==2.37.0",
+    "imageio-ffmpeg==0.6.0",
+
+    # --- point-to-pose third-party models (not on PyPI) ---
+    "lightglue",
+    # SAM2 real-time fork: its setup.py always compiles a CUDA extension (needs nvcc, which this
+    # machine lacks), so setup_env.sh clones it into third_party/ and adds it to the path instead.
+    # These are its runtime deps:
+    "hydra-core>=1.3.2",
+    "iopath>=0.1.10",
+    "tqdm>=4.66.1",
+    "pillow>=9.4.0",
+    "tapnet",
+    "einops>=0.8.0",            # tapnet TAPNext torch backend (not declared by tapnet)
+]
+
+[tool.uv]
+package = false
+# Keep the arm stack on the versions i2rt is tested with (i2rt/uv.lock); mujoco 4.x drops MjData.qM.
+constraint-dependencies = [
+    "mujoco==3.8.1",
+    "daqp==0.8.7",
+    "mcap-ros2-support==0.5.7",
+]
+
+[tool.uv.sources]
+i2rt = { path = "i2rt", editable = true }
+i2rt-ecat = { path = "i2rt/i2rt-ecat", editable = false }
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+lightglue = { git = "https://github.com/cvg/LightGlue.git" }
+tapnet = { git = "https://github.com/google-deepmind/tapnet.git" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[dependency-groups]
+dev = ["pytest>=8.4.0", "pytest-xdist>=3.8.0"]
