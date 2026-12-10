@@ -108,8 +108,19 @@ def main():
             )[0].clamp(0, 1).cpu().numpy()
         client.scene.set_background_image((render * 255).astype(np.uint8))
 
+    # Object-scale splats (a few cm) are a speck from viser's default camera (metres away):
+    # start each client looking at the splat centroid from ~3x its extent.
+    means_np = splats["means"].detach().cpu().numpy()
+    center = np.median(means_np, axis=0)
+    extent = float(np.linalg.norm(np.percentile(means_np, 98, axis=0) - np.percentile(means_np, 2, axis=0)))
+    start_dist = max(3.0 * extent, 0.05)
+
     @server.on_client_connect
     def _(client: viser.ClientHandle) -> None:
+        client.camera.near = min(0.01, 0.1 * start_dist)
+        client.camera.look_at = center
+        client.camera.position = center + start_dist * np.array([1.0, 1.0, 0.8]) / np.linalg.norm([1.0, 1.0, 0.8])
+
         @client.camera.on_update
         def _(_) -> None:
             pending_clients.add(client)

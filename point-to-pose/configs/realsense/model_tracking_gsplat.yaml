@@ -1,6 +1,6 @@
 realsense:
   params:
-    rs_serial: 927522071026
+    rs_serial: 262522071149
     depth_source: realsense
 
 # crop_size: viewport side in original camera pixels. track_res: everything downstream
@@ -34,7 +34,7 @@ pipeline:
 model_tracking:
   params:
     renderer: gsplat
-    gsplat_path: debug/my_capture_0827/gaussians.pt
+    gsplat_path: debug/realsense_box/gaussians_aligned.pt
     gsplat_model: 2dgs
     gsplat_sh_degree: null
     gsplat_depth_mode: median

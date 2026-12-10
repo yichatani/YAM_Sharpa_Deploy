@@ -1,0 +1,31 @@
+# Higher-quality variant of export_test.yaml for small objects: keeps more views, adds SSIM, trains longer.
+results_path: debug/hq
+model: 2dgs
+max_steps: 10000           # was 5000
+sh_degree: 2
+init_scale: 1.0
+init_opacity: 0.5
+ssim_lambda: 0.2            # was 0.0: SSIM sharpens texture
+bg_alpha_lambda: 1.0
+min_depth: 0.05
+max_depth: 1.0
+max_depth_jump: 0.03
+init_voxel_size: 0.003
+init_cluster_eps: 0.02
+init_cluster_min_points: 20
+n_views: 100
+view_coverage_thresh: 0.4
+pose_jump_max_trans: 0.1
+pose_jump_max_rot_deg: 15.0
+recenter_gaussians: true
+floater_outlier_nb_neighbors: 20
+floater_outlier_std_ratio: 2.5
+drop_stuck_views_every: 500
+drop_stuck_views_l1_thresh: 0.08   # was 0.05 (code default 0.08): drop fewer views
+drop_stuck_views_min_delta: 1e-3
+drop_stuck_views_min_samples: 2   # was 1 (code default 2)
+pose_opt_lr: 1e-4
+pose_opt_rot_lr_mult: 10.0
+pose_opt_reg: 1e-7
+means_lr_mult: 3.0
+pose_warmup_steps: 1500     # default 1000: more pose-only correction first

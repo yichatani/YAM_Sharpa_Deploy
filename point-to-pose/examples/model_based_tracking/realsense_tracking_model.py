@@ -345,6 +345,9 @@ class RealSenseModelTracker:
                 continue
 
             frame = self._make_frame(rgb, depth, fid)
+            # mask_background blacks out frame.rgb in place (the tracker should only see the
+            # object); keep the untouched crop so the display shows the real camera image.
+            raw_rgb = frame.rgb.copy()
             self.pipeline.step(frame)
             if self.viser is not None and self.pipeline.objects:
                 obj = self.pipeline.objects[0]
@@ -354,7 +357,7 @@ class RealSenseModelTracker:
                                if fe is not None else None)
                 self.viser.update(obj.pose, rgb=frame.rgb, lost=obj.lost,
                                   inlier_pts_obj=inliers, inlier_rows=inlier_rows)
-            cv2.imshow(WIN, self._draw_tracking(frame))
+            cv2.imshow(WIN, self._draw_tracking(frame, raw_rgb))
             fid += 1
             key = cv2.waitKey(1) & 0xFF
             if key == ord("q"):
@@ -380,8 +383,9 @@ class RealSenseModelTracker:
                 overlay[m > 0] = (0, 165, 255)
         return cv2.addWeighted(overlay, 0.4, disp, 0.6, 0)
 
-    def _draw_tracking(self, frame):
-        disp = cv2.cvtColor(frame.rgb, cv2.COLOR_RGB2BGR).copy()
+    def _draw_tracking(self, frame, raw_rgb=None):
+        rgb = frame.rgb if raw_rgb is None else raw_rgb
+        disp = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR).copy()
         disp = self._overlay_mask(disp, getattr(frame, "mask", None))
         tt = self.pipeline.track_table
         fe = self.pipeline.last_fe_result
