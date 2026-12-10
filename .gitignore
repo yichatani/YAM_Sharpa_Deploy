@@ -3,3 +3,5 @@ third_party/
 __pycache__/
 point-to-pose/checkpoints/
 *.bak
+FoundationPose-plus-plus/
+data/objects/
