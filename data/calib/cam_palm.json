@@ -1,0 +1,120 @@
+{
+  "T_cam_palm": [
+    [
+      0.04703029957187718,
+      -0.99402921771869,
+      0.09845844424805827,
+      -0.011087840116052997
+    ],
+    [
+      -0.49054701320721417,
+      0.06287934830258643,
+      0.8691431501142504,
+      -0.03410326030778188
+    ],
+    [
+      -0.870144688402831,
+      -0.08917455847163205,
+      -0.4846608292050517,
+      0.43489675583166165
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "T_cam_tag": [
+    [
+      -0.9890072579354644,
+      0.05712059589005706,
+      -0.13638871388842544,
+      0.03631999606322368
+    ],
+    [
+      0.09257139807014414,
+      0.9584363850410963,
+      -0.26987076923723113,
+      -0.07846377725603808
+    ],
+    [
+      0.1153047267474881,
+      -0.2795298434058889,
+      -0.9531882744952156,
+      0.4822094692244878
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "T_palm_tag": [
+    [
+      8.116461495786544e-08,
+      -0.7880107014758057,
+      0.6156614452361997,
+      0.05849832796165466
+    ],
+    [
+      0.9999998807907104,
+      1.1778142373839856e-07,
+      1.8920167723329334e-08,
+      -9.957125104763164e-09
+    ],
+    [
+      -8.742277620046034e-08,
+      0.6156613512979939,
+      0.7880107748683681,
+      -0.05958549796165466
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "K": [
+    [
+      906.7642211914062,
+      0.0,
+      642.8153076171875
+    ],
+    [
+      0.0,
+      905.1973266601562,
+      386.4397277832031
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "width": 1280,
+  "height": 720,
+  "camera_serial": "262522071149",
+  "tag": {
+    "dictionary": "DICT_APRILTAG_36h11",
+    "id": 0,
+    "size_m": 0.048,
+    "top": "downslope"
+  },
+  "bundle": "data/policies/inhand_sim2real_v3",
+  "time": "2026-12-14 15:26:42",
+  "checks": {
+    "tag_px": 86.610107421875,
+    "reprojection_px": 0.12500244057305962,
+    "tag_distance_m": 0.48989966183401273,
+    "table_tag_angle_deg": 52.3999837805169,
+    "palm_normal_vs_table_deg": 0.7256710387883898,
+    "tabletop_offset_mm": 1.332698784322267,
+    "table_rms_mm": 0.7353784280671883
+  },
+  "tag_pose_note": "2026-12-14: live tag pose takes its plane normal from depth (calib_tag.refine_tag_with_depth); PnP alone was 6 deg off. With it the stand-CAD T_palm_tag fits the hand model best at zero offset (silhouette IoU 0.82, depth 5 mm). A one-view hand-fit correction of T_palm_tag (compensating the PnP tilt) was reverted; it is in data/calib/cam_palm.json.bak_20261214_213014 and data/calib/cam_palm.json.bak_20261214_214027.",
+  "palm_gap_offset_m": -0.0041,
+  "palm_gap_offset_note": "2026-12-15 14:14: block (38 mm, wood) lying flat on the open palm, top face from depth at 52.9 mm along the palm normal (tilt 1.3 deg) -> palm surface 14.9 mm vs sim 19.0 mm"
+}
