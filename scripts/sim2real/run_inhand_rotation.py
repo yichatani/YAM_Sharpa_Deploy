@@ -31,15 +31,16 @@ and the next SEND continues from there (no p needed).
 The palm frame comes from the live stand tag (perception.py), so the stand may be moved between
 runs; 'p' needs the tag to have been seen in this session. During a run the palm frame is frozen.
 
-The policy stops itself (HOLD) when the pose is older than --pose-timeout-s, the tracker is lost,
-the stand or camera moved (tag off the frozen palm frame), the block left the hand (object_escape_m
-from where the run started), or - only with --palm-contact-stop - lies on the palm (gap < palm_contact_gap_m,
-the simulator's drop; without it the contact is only printed and the run goes on).
+The policy stops itself (HOLD) when the tracker is lost (5 failed frames in a row), the block left the hand
+(object_escape_m from where the run started), or - only with --palm-contact-stop - lies on the palm (gap < palm_contact_gap_m,
+the simulator's drop; without it the contact is only printed and the run goes on). The stand tag only
+checks the palm frame, which stays frozen during a run: a tag more than --max-tag-dev-mm off it is printed
+(and logged as tag_dev) and stops the run only with --tag-stop.
 Every pose is checked against the depth image of its frame (perception.depth_fit; shown and logged).
 During a run, a pose failing that check or putting the block inside the palm is a tracking error and is
 skipped like a lost frame: the policy keeps the last good pose, as with the pose delays and dropouts
-it was trained with, and the run ends only if no good pose comes within --pose-timeout-s (0.35 s, the
-oldest pose age seen in training).
+it was trained with. An old pose does not stop a run (the policy keeps the last good pose for as long as
+it takes); --pose-timeout-s 0.35 (the oldest pose age seen in training) brings that stop back.
 """
 
 from __future__ import annotations
@@ -402,9 +403,10 @@ def main():
     ap.add_argument("--max-step-rad", type=float, default=0.25, help="per-step command change limit")
     # Age of the pose the actor saw in training (delay 0-6 steps, update every 1-3 steps, 3 % dropout holds,
     # replayed): p50 133, p99 267, p99.9 333, p99.99 367 ms. Real runs 2026-12-15/16: p50 154, p99 270,
-    # max 321 ms. 0.35 s: never reached in normal runs, and at the edge of what the policy was trained on.
-    ap.add_argument("--pose-timeout-s", type=float, default=0.35,
-                    help="the newest usable pose must be younger than this (a run stops, 'p' is refused)")
+    # max 321 ms. Off by default (the user's choice): a run keeps the last good pose however old it gets.
+    ap.add_argument("--pose-timeout-s", type=float, default=0.0,
+                    help="0 = off (default). >0: the newest usable pose must be younger than this "
+                         "(a run stops, 'p' is refused)")
     ap.add_argument("--track-iter", type=int, default=2,
                     help="FoundationPose refinement passes per tracked frame (its own default; 3 is ~1/3 slower)")
     ap.add_argument("--max-tag-dev-mm", type=float, default=8.0)
@@ -414,6 +416,9 @@ def main():
     ap.add_argument("--log", default=None, help="npz log (default data/logs/inhand_<time>.npz)")
     ap.add_argument("--no-display", action="store_true", help="no window (use with --script)")
     ap.add_argument("--points", default="", help="'x,y;x,y' object clicks for SAM at start (tests)")
+    ap.add_argument("--tag-stop", action="store_true",
+                    help="stop a run when the stand tag is more than --max-tag-dev-mm off the frozen palm frame. "
+                         "Off by default: the frame stays frozen and the deviation is only printed and logged")
     ap.add_argument("--palm-contact-stop", action="store_true",
                     help="stop a run when the block lies on the palm (the simulator's drop). Off by default: the "
                          "run goes on and the contact is only printed")
@@ -429,7 +434,7 @@ def main():
     ap.add_argument("--no-depth-skip", action="store_true",
                     help="use every tracked pose in a run (default: during a run, a pose failing the depth check or "
                          "with the block inside the palm is skipped like a lost frame - the policy keeps the last "
-                         "good pose, and only --pose-timeout-s ends the run; on real depth 5 mm pose errors are "
+                         "good pose (a run ends on it only with --pose-timeout-s); on real depth 5 mm pose errors are "
                          "never flagged, 10 mm ~25 %% of poses, 30 mm ~90 %%)")
     ap.add_argument("--max-palm-depth-mm", type=float, default=8.0,
                     help="a pose with the block further into the palm than this is a tracking error, not a drop")
@@ -562,16 +567,18 @@ def main():
             cv2.setMouseCallback(TWIN, picker.on_mouse)
 
     log = {k: [] for k in ("t", "state", "q", "cmd", "pose", "pose_age", "goal", "obs", "action", "successes",
-                           "sym", "depth_fit", "pose_used", "skip_n", "final")}
+                           "sym", "depth_fit", "pose_used", "skip_n", "final", "tag_dev")}
     # pose: the newest tracked frame as is; pose_used: the one in use (a run skips poses failing the depth check
     # or inside the palm); sym: cube relabelling (obs use pose_used @ sym); depth_fit: (match, see-through,
-    # samples) of the newest pose; skip_n: poses skipped in a row
+    # samples) of the newest pose; skip_n: poses skipped in a row; tag_dev: (mm, deg, age s) of the stand tag
+    # against the palm frame (frozen during a run)
     phase, reason = "IDLE", ""
     move = None              # (q_from, q_to, t0, duration, next_phase)
     cmd = None               # last command sent (or that would be sent)
     settle_left = 0
     start_pos = None
     palm_n = esc_n = 0       # consecutive new poses with the block on the palm / out of the hand
+    tag_warned = False       # this run already printed a tag deviation over --max-tag-dev-mm
     skip_n, skip_why = 0, ""  # consecutive poses skipped in a run (depth check / inside the palm), and why
     T_use, t_use = np.eye(4), 0.0   # the pose in use and the capture time of its frame
     t_next = t_start = time.perf_counter()
@@ -597,7 +604,7 @@ def main():
             raw_gap = T_raw[0, 3] - half * np.abs(T_raw[0, :3]).sum() - palm_surface
             # During a run, a pose that fails the depth check or puts the block inside the palm is a tracking
             # error: it is skipped like a lost frame, so the policy keeps the last good pose (as with the
-            # delays and dropouts of training) and only --pose-timeout-s ends the run if no good pose follows.
+            # delays and dropouts of training); only --pose-timeout-s (off by default) ends a run on it.
             new_pose = False
             if new_raw and phase == "RUN" and not args.no_depth_skip and (
                     fit_bad or raw_gap < -args.max_palm_depth_mm / 1000):
@@ -608,7 +615,8 @@ def main():
                 skip_n, T_use, t_use, new_pose = 0, T_raw, snap[P.T_FRAME], True
             T_palm_obj = T_use
             pose_age = time.time() - t_use if t_use > 0 else np.inf
-            tracking = status == 2 and pose_age < args.pose_timeout_s
+            tracking = status == 2 and np.isfinite(pose_age) and (
+                args.pose_timeout_s <= 0 or pose_age < args.pose_timeout_s)
             # which face is up does not matter for a cube: until a run starts, relabel the tracked frame
             # to the symmetric orientation nearest the grasp's; keep that relabelling during the run
             R_raw = T_palm_obj[:3, :3]
@@ -763,6 +771,7 @@ def main():
                     ctl.sample_goal(obj_quat)
                     settle_left, start_pos = settle_steps, obj_pos.copy()
                     palm_n = esc_n = skip_n = 0
+                    tag_warned = False
                     turned, q_turn = 0.0, obj_quat.copy()
                     phase, reason = "RUN", ""
                     print(f"[run] policy started; goal {np.degrees(rotation_angle(ctl.goal, obj_quat)):.0f} deg away"
@@ -799,15 +808,19 @@ def main():
                               f"(gap {palm_gap * 1000:.0f} mm, {np.linalg.norm(obj_pos - start_pos) * 1000:.0f} mm "
                               f"from start; {fit_txt}) - waiting for the next pose", flush=True)
                 if not tracking:
-                    stop = (f"pose {'lost' if status == 3 else f'{pose_age:.2f} s old'}"
+                    stop = (f"pose {f'{pose_age:.2f} s old' if status == 2 else P.STATUS_NAMES.get(status)}"
                             + (f" - the last {skip_n} poses were skipped ({skip_why}): the tracker is off the block, "
                                f"press i to re-register" if skip_n else ""))
-                elif not camera_ok:
+                elif not camera_ok and args.tag_stop:
                     stop = f"stand or camera moved (tag {tag_dev:.1f} mm off)"
                 elif esc_n >= args.confirm_poses:
                     stop = f"block left the hand ({esc_n} poses in a row; {fit_txt})"
                 elif palm_n >= args.confirm_poses and args.palm_contact_stop:
                     stop = f"block on the palm (gap {palm_gap * 1000:.0f} mm, {palm_n} poses in a row; {fit_txt})"
+                if not camera_ok and not tag_warned and not args.tag_stop:
+                    tag_warned = True
+                    print(f"[run] stand tag {tag_dev:.1f} mm / {snap[P.TAG_DEV_DEG]:.1f} deg off the frozen palm frame "
+                          f"- running on (no tag stop; logged as tag_dev)", flush=True)
                 if stop:
                     phase, reason = "HOLD", stop
                     print(f"[run] HOLD: {stop}; {ctl.successes} goals reached")
@@ -849,6 +862,7 @@ def main():
             log["depth_fit"].append((fit_m, fit_t, fit_k))
             log["pose_used"].append(T_use.copy()); log["skip_n"].append(skip_n)
             log["final"].append(ctl.final if ctl.final is not None else np.full(4, np.nan))
+            log["tag_dev"].append((tag_dev, snap[P.TAG_DEV_DEG], tag_age))
 
             # ---- display
             vis = preview.copy()
